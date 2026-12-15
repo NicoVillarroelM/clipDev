@@ -7,6 +7,8 @@ import {
   FONT_SIZE_OPTIONS,
 } from "../constants";
 
+import { desktop, reportDesktopError } from "../desktop";
+
 export function useAppearance() {
   const isInitialMount = useRef(true);
   const [showScaleToast, setShowScaleToast] = useState(false);
@@ -59,6 +61,7 @@ export function useAppearance() {
   const t = translations[lang];
 
   useEffect(() => {
+    document.documentElement.lang = lang;
     localStorage.setItem(STORAGE_KEYS.LANG, lang);
   }, [lang]);
 
@@ -74,6 +77,7 @@ export function useAppearance() {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-finish", finish);
+    void desktop?.setGlass(finish === "glass").catch(reportDesktopError);
     localStorage.setItem(STORAGE_KEYS.FINISH, finish);
   }, [finish]);
 
@@ -81,8 +85,8 @@ export function useAppearance() {
     const option = FONT_SIZE_OPTIONS.find((o) => o.id === fontSize);
     const factor = option?.factor ?? 1.0;
 
-    if (window.electronAPI?.setZoomFactor) {
-      window.electronAPI.setZoomFactor(factor);
+    if (desktop) {
+      void desktop.setZoom(factor).catch(reportDesktopError);
     } else {
       (document.documentElement.style as unknown as { zoom: string | number }).zoom = factor;
     }

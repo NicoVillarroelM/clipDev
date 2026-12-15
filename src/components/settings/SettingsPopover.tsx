@@ -21,7 +21,7 @@ import {
   type FontSize,
   type AppFinish,
 } from "../../types/theme";
-import type { UpdateStatus } from "../../types/electron";
+import type { UpdateStatus } from "../../desktop";
 import { translations, type Language } from "../../locales/translations";
 import { APP_NAME, FONT_SIZE_OPTIONS, LANGUAGE_OPTIONS } from "../../constants";
 

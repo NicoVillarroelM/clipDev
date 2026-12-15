@@ -5,6 +5,7 @@ import { useAppSystem } from "../../hooks";
 import type { ActiveTab } from "../../types/clip";
 import type { ThemeId, ThemeMode, FontSize, AppFinish } from "../../types/theme";
 import { translations, type Language } from "../../locales/translations";
+import { desktop, reportDesktopError } from "../../desktop";
 import clipLogo from "../../assets/clipDev_logo.png";
 
 interface TitleBarProps {
@@ -41,10 +42,6 @@ export const TitleBar = ({
   onToggleFinish,
 }: TitleBarProps) => {
   const t = translations[lang];
-  const isMac =
-    window.electronAPI?.platform === "darwin" ||
-    (typeof navigator !== "undefined" && navigator.userAgent.includes("Mac"));
-
   const {
     appVersion,
     autoLaunch,
@@ -56,19 +53,14 @@ export const TitleBar = ({
     handleOpenExternal,
   } = useAppSystem();
 
-  const handleMinimize = () => {
-    window.electronAPI?.minimizeWindow();
-  };
-
-  const handleClose = () => {
-    window.electronAPI?.closeWindow();
-  };
-
   return (
     <header
-      className={`titlebar-drag relative z-50 h-12 theme-bg-header border-b theme-border-app flex items-center justify-between select-none transition-colors duration-200 ${
-        isMac ? "pl-20 pr-3" : "px-3"
-      }`}
+      className="relative z-50 h-12 theme-bg-header border-b theme-border-app flex items-center justify-between select-none transition-colors duration-200 px-3"
+      onMouseDown={(event) => {
+        if (event.button === 0 && !(event.target as HTMLElement).closest("button, .titlebar-no-drag")) {
+          void desktop?.drag().catch(reportDesktopError);
+        }
+      }}
     >
       <div className="flex items-center gap-3 sm:gap-4">
         <div className="flex items-center gap-2.5 group cursor-default">
@@ -196,10 +188,10 @@ export const TitleBar = ({
           onOpenExternal={handleOpenExternal}
         />
 
-        {!isMac && (
+        {desktop && (
           <div className="titlebar-no-drag flex items-center gap-0.5 ml-1">
             <button
-              onClick={handleMinimize}
+              onClick={() => void desktop?.minimize().catch(reportDesktopError)}
               className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-zinc-500/10 theme-text-muted hover:theme-text-app transition-colors"
               title={t.controls.minimize}
               aria-label={t.controls.minimize}
@@ -207,7 +199,7 @@ export const TitleBar = ({
               <Minus className="w-3.5 h-3.5" />
             </button>
             <button
-              onClick={handleClose}
+              onClick={() => void desktop?.hide().catch(reportDesktopError)}
               className="w-7 h-7 flex items-center justify-center rounded-md hover:bg-red-500/20 hover:text-red-500 theme-text-muted transition-colors"
               title={t.controls.close}
               aria-label={t.controls.close}

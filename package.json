@@ -1,50 +1,16 @@
 {
   "name": "clipdev",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "ClipDev - Gestor inteligente de portapapeles y notas",
-  "main": "dist-electron/main.js",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
-    "dist": "pnpm run build && electron-builder --win",
-    "dist:dir": "pnpm run build && electron-builder --win --dir",
-    "dist:portable": "pnpm run build && electron-builder --win portable"
-  },
-  "build": {
-    "appId": "com.clipdev.app",
-    "productName": "ClipDev",
-    "compression": "maximum",
-    "asar": true,
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/**/*",
-      "dist-electron/**/*"
-    ],
-    "win": {
-      "icon": "public/clipDev_logo.ico",
-      "target": [
-        "nsis"
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "runAfterFinish": true,
-      "shortcutName": "ClipDev"
-    },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "NicoVillarroelM",
-        "repo": "clipDev"
-      }
-    ]
+    "dev": "tauri dev",
+    "dev:web": "vite",
+    "build:web": "tsc && vite build",
+    "build": "tauri build --no-bundle",
+    "dist": "tauri build",
+    "dist:dir": "tauri build --no-bundle",
+    "dist:portable": "tauri build --no-bundle",
+    "tauri": "tauri"
   },
   "keywords": [],
   "author": "",
@@ -57,8 +23,6 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
-    "electron": "^44.7.1",
-    "electron-builder": "^26.15.3",
     "framer-motion": "^14.2.0",
     "lucide-react": "^1.56.0",
     "react": "^19.3.0",
@@ -66,11 +30,11 @@
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
-    "vite-plugin-electron": "^1.1.2",
-    "vite-plugin-electron-renderer": "^1.0.0"
+    "@tauri-apps/cli": "^2.0.0"
   },
   "dependencies": {
-    "electron-updater": "^6.8.9",
-    "marked": "^18.1.1"
+    "marked": "^18.1.1",
+    "@tauri-apps/api": "^2.0.0",
+    "dompurify": "^3.3.0"
   }
 }
