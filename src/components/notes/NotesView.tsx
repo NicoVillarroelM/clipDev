@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, type KeyboardEvent } from "react";
+import DOMPurify from "dompurify";
 import { StickyNote } from "lucide-react";
 import type { NoteItem, NoteColor } from "../../types/clip";
 import { translations, type Language } from "../../locales/translations";
@@ -59,9 +60,11 @@ export const NotesView = ({
       if (selectedNote) {
         const content = selectedNote.content || "";
         const isHtml = /<[a-z][\s\S]*>/i.test(content);
-        editorRef.current.innerHTML = isHtml
-          ? content
-          : content.replace(/\n/g, "<br>");
+        if (isHtml) {
+          editorRef.current.innerHTML = DOMPurify.sanitize(content, { USE_PROFILES: { html: true } });
+        } else {
+          editorRef.current.innerText = content;
+        }
       } else {
         editorRef.current.innerHTML = "";
       }

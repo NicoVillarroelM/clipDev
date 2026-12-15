@@ -1,6 +1,7 @@
 import React, { Component, type ReactNode } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { desktop } from "./desktop";
 import "./App.css";
 
 interface Props {
@@ -43,10 +44,23 @@ class ErrorBoundary extends Component<Props, State> {
   }
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </React.StrictMode>
-);
+const root = ReactDOM.createRoot(document.getElementById("root")!);
+
+async function start() {
+  const storage = await desktop?.loadStorage();
+  root.render(
+    <React.StrictMode>
+      <ErrorBoundary>
+        <App storage={storage} />
+      </ErrorBoundary>
+    </React.StrictMode>
+  );
+}
+
+void start().catch((error: unknown) => {
+  root.render(
+    <main role="alert" style={{ padding: 24, whiteSpace: "pre-wrap", background: "#18181b", minHeight: "100vh" }}>
+      No se pudo abrir el almacenamiento de ClipDev.{"\n"}{String(error)}
+    </main>,
+  );
+});

@@ -1,83 +1,62 @@
 import { useState, useEffect, useCallback } from "react";
-import type { UpdateStatus } from "../types/electron";
+import { desktop, openExternal, reportDesktopError, type UpdateStatus } from "../desktop";
 import { APP_VERSION } from "../constants";
 
 export function useAppSystem() {
-  const [appVersion, setAppVersion] = useState<string>(APP_VERSION);
-  const [autoLaunch, setAutoLaunch] = useState<boolean>(false);
-  const [autoLaunchSupported, setAutoLaunchSupported] = useState<boolean>(false);
+  const [appVersion, setAppVersion] = useState(APP_VERSION);
+  const [autoLaunch, setAutoLaunch] = useState({ enabled: false, supported: false });
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ status: "idle" });
 
   useEffect(() => {
+    if (!desktop) return;
+    const api = desktop;
     let active = true;
-
-    window.electronAPI?.getAppVersion?.().then((version) => {
-      if (active && version) setAppVersion(version);
-    });
-
-    window.electronAPI?.getAutoLaunch?.().then((state) => {
-      if (active && state) {
-        setAutoLaunch(state.enabled);
-        setAutoLaunchSupported(state.supported);
-      }
-    });
-
-    window.electronAPI?.getUpdateStatus?.().then((status) => {
-      if (active && status) setUpdateStatus(status);
-    });
-
-    const cleanupUpdate = window.electronAPI?.onUpdateStatus?.((status) => {
-      setUpdateStatus(status);
-    });
-
-    const cleanupAutoLaunch = window.electronAPI?.onAutoLaunchChanged?.((enabled) => {
-      setAutoLaunch(enabled);
-    });
+    const updates = api.onUpdateStatus(setUpdateStatus);
+    const launch = api.onAutoLaunch(setAutoLaunch);
+    void api.getVersion().then((version) => {
+      if (active) setAppVersion(version);
+    }).catch(reportDesktopError);
+    void updates.ready.then(api.getUpdateStatus).then((status) => {
+      if (active) setUpdateStatus(status);
+    }).catch(reportDesktopError);
+    void launch.ready.then(api.getAutoLaunch).then((state) => {
+      if (active) setAutoLaunch(state);
+    }).catch(reportDesktopError);
 
     return () => {
       active = false;
-      cleanupUpdate?.();
-      cleanupAutoLaunch?.();
+      updates.dispose();
+      launch.dispose();
     };
   }, []);
 
   const handleToggleAutoLaunch = useCallback(async () => {
-    if (!window.electronAPI?.setAutoLaunch || !autoLaunchSupported) return;
-    const next = !autoLaunch;
-    const result = await window.electronAPI.setAutoLaunch(next);
-    if (result) {
-      setAutoLaunch(result.enabled);
-      setAutoLaunchSupported(result.supported);
+    if (!desktop || !autoLaunch.supported) return;
+    try {
+      setAutoLaunch(await desktop.setAutoLaunch(!autoLaunch.enabled));
+    } catch (error) {
+      reportDesktopError(error);
     }
-  }, [autoLaunch, autoLaunchSupported]);
+  }, [autoLaunch]);
 
   const handleCheckForUpdates = useCallback(async () => {
-    if (!window.electronAPI?.checkForUpdates) return;
+    if (!desktop) return;
     setUpdateStatus({ status: "checking" });
-    const status = await window.electronAPI.checkForUpdates();
-    if (status) setUpdateStatus(status);
-  }, []);
-
-  const handleRestartAndInstall = useCallback(() => {
-    window.electronAPI?.restartAndInstallUpdate?.();
-  }, []);
-
-  const handleOpenExternal = useCallback((url: string) => {
-    if (window.electronAPI?.openExternal) {
-      window.electronAPI.openExternal(url);
-    } else {
-      window.open(url, "_blank", "noopener,noreferrer");
+    try {
+      setUpdateStatus(await desktop.checkForUpdates());
+    } catch (error) {
+      setUpdateStatus({ status: "error", message: String(error) });
     }
   }, []);
 
   return {
     appVersion,
-    autoLaunch,
-    autoLaunchSupported,
+    autoLaunch: autoLaunch.enabled,
+    autoLaunchSupported: autoLaunch.supported,
     updateStatus,
     handleToggleAutoLaunch,
     handleCheckForUpdates,
-    handleRestartAndInstall,
-    handleOpenExternal,
+    handleRestartAndInstall: () => void desktop?.installUpdate().catch(reportDesktopError),
+    handleOpenExternal: openExternal,
   };
 }

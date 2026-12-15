@@ -1,19 +1,22 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import type { ClipItem, FilterType } from "../types/clip";
 import { detectContentType } from "../utils/detector";
-import { STORAGE_KEYS, MAX_CLIPS_COUNT, STORAGE_SAVE_DEBOUNCE_MS } from "../constants";
+import { STORAGE_KEYS } from "../constants";
+
+import { desktop, reportDesktopError } from "../desktop";
+import { usePersistedItems } from "./usePersistedItems";
 
 interface UseClipsOptions {
   imageFilterLabel: string;
+  initialClips?: ClipItem[];
 }
 
-export function useClips({ imageFilterLabel }: UseClipsOptions) {
-  const isHydratedRef = useRef(false);
-  const isDirtyRef = useRef(false);
+export function useClips({ imageFilterLabel, initialClips }: UseClipsOptions) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
 
   const [clips, setClips] = useState<ClipItem[]>(() => {
+    if (initialClips) return initialClips;
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.CLIPS);
       return saved ? JSON.parse(saved) : [];
@@ -22,85 +25,11 @@ export function useClips({ imageFilterLabel }: UseClipsOptions) {
     }
   });
 
-  const clipsRef = useRef(clips);
-  clipsRef.current = clips;
+  usePersistedItems(clips, STORAGE_KEYS.CLIPS, desktop?.saveClips);
 
   useEffect(() => {
-    let isMounted = true;
-    if (window.electronAPI?.loadStorageFromDisk) {
-      window.electronAPI
-        .loadStorageFromDisk()
-        .then((data) => {
-          if (!isMounted) return;
-          if (data.clips && data.clips.length > 0) {
-            setClips(data.clips);
-          } else if (clipsRef.current.length > 0) {
-            window.electronAPI?.saveClipsToDisk?.(JSON.stringify(clipsRef.current));
-          }
-          try {
-            localStorage.removeItem(STORAGE_KEYS.CLIPS);
-          } catch {}
-          isHydratedRef.current = true;
-        })
-        .catch(() => {
-          if (isMounted) isHydratedRef.current = true;
-        });
-    } else {
-      isHydratedRef.current = true;
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const saveToStorage = useCallback((clipsToSave: ClipItem[]) => {
-    const json = JSON.stringify(clipsToSave);
-    if (window.electronAPI?.saveClipsToDisk) {
-      window.electronAPI.saveClipsToDisk(json);
-    } else {
-      try {
-        localStorage.setItem(STORAGE_KEYS.CLIPS, json);
-      } catch {}
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!isHydratedRef.current) return;
-    isDirtyRef.current = true;
-
-    const timer = setTimeout(() => {
-      saveToStorage(clipsRef.current);
-      isDirtyRef.current = false;
-    }, STORAGE_SAVE_DEBOUNCE_MS);
-
-    const handleBeforeUnload = () => {
-      if (isDirtyRef.current) {
-        clearTimeout(timer);
-        saveToStorage(clipsRef.current);
-        isDirtyRef.current = false;
-      }
-    };
-
-    window.addEventListener("beforeunload", handleBeforeUnload);
-
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("beforeunload", handleBeforeUnload);
-    };
-  }, [clips, saveToStorage]);
-
-  useEffect(() => {
-    return () => {
-      if (isDirtyRef.current) {
-        saveToStorage(clipsRef.current);
-      }
-    };
-  }, [saveToStorage]);
-
-  useEffect(() => {
-    if (!window.electronAPI) {
-      return;
-    }
+    if (!desktop) return;
+    const api = desktop;
 
     const addClip = (newText: string) => {
       const trimmed = newText.trim();
@@ -125,7 +54,7 @@ export function useClips({ imageFilterLabel }: UseClipsOptions) {
           createdAt: Date.now(),
         };
 
-        return [newClip, ...prev].slice(0, MAX_CLIPS_COUNT);
+        return [newClip, ...prev];
       });
     };
 
@@ -151,63 +80,47 @@ export function useClips({ imageFilterLabel }: UseClipsOptions) {
           createdAt: Date.now(),
         };
 
-        return [newClip, ...prev].slice(0, MAX_CLIPS_COUNT);
+        return [newClip, ...prev];
       });
     };
 
-    window.electronAPI.getCurrentClipboard().then((text) => {
-      if (text) addClip(text);
+    let active = true;
+    let received = false;
+    const addEntry: Parameters<typeof api.onClipboard>[0] = (entry) => {
+      if (entry.type === "text") addClip(entry.content);
+      else addImageClip(entry);
+    };
+    const listener = api.onClipboard((entry) => {
+      received = true;
+      addEntry(entry);
     });
-
-    if (window.electronAPI.getCurrentClipboardImage) {
-      window.electronAPI.getCurrentClipboardImage().then((img) => {
-        if (img) addImageClip(img);
-      });
-    }
-
-    const cleanup = window.electronAPI.onClipboardUpdate((newText) => {
-      addClip(newText);
-    });
-
-    const cleanupImage = window.electronAPI.onClipboardImageUpdate?.((img) => {
-      addImageClip(img);
-    });
+    void listener.ready.then(() => api.currentClipboard()).then((entry) => {
+      if (active && !received && entry) addEntry(entry);
+    }).catch(reportDesktopError);
 
     return () => {
-      cleanup();
-      cleanupImage?.();
+      active = false;
+      listener.dispose();
     };
   }, []);
 
   const handleCopy = useCallback((content: string | { text: string; html?: string }) => {
-    if (typeof content === "string") {
-      if (content.startsWith("data:image/") && window.electronAPI?.writeClipboardImage) {
-        window.electronAPI.writeClipboardImage(content);
-        return;
-      }
-      if (window.electronAPI) {
-        window.electronAPI.writeClipboard(content);
-      } else {
-        navigator.clipboard.writeText(content);
-      }
+    const payload = typeof content === "string" ? { text: content } : content;
+    if (desktop) {
+      const write = typeof content === "string" && content.startsWith("data:image/")
+        ? desktop.writeImage(content)
+        : desktop.writeText(payload);
+      void write.catch(reportDesktopError);
       return;
     }
-
-    if (window.electronAPI) {
-      window.electronAPI.writeClipboard(content);
+    const { text, html } = payload;
+    if (typeof ClipboardItem !== "undefined" && html) {
+      void navigator.clipboard.write([new ClipboardItem({
+        "text/plain": new Blob([text], { type: "text/plain" }),
+        "text/html": new Blob([html], { type: "text/html" }),
+      })]).catch(() => navigator.clipboard.writeText(text)).catch(reportDesktopError);
     } else {
-      if (typeof ClipboardItem !== "undefined" && content.html) {
-        const textBlob = new Blob([content.text], { type: "text/plain" });
-        const htmlBlob = new Blob([content.html], { type: "text/html" });
-        navigator.clipboard.write([
-          new ClipboardItem({
-            "text/plain": textBlob,
-            "text/html": htmlBlob,
-          }),
-        ]).catch(() => navigator.clipboard.writeText(content.text));
-      } else {
-        navigator.clipboard.writeText(content.text);
-      }
+      void navigator.clipboard.writeText(text).catch(reportDesktopError);
     }
   }, []);
 

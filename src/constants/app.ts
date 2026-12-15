@@ -1,7 +1,6 @@
 export const APP_NAME = "ClipDev";
-export const APP_VERSION = "1.0.6";
+export const APP_VERSION = "1.0.7";
 
-export const MAX_CLIPS_COUNT = 150;
 export const FEEDBACK_TIMEOUT_MS = 1500;
 export const INITIAL_MOUNT_DELAY_MS = 120;
 export const SCALE_TOAST_TIMEOUT_MS = 1300;

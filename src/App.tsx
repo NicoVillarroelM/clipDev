@@ -16,7 +16,9 @@ import type { ClipItem, ActiveTab } from "./types/clip";
 import { INITIAL_MOUNT_DELAY_MS } from "./constants";
 import { formatBytes, getClipByteSize } from "./utils/formatSize";
 
-function App() {
+import type { StorageSnapshot } from "./desktop";
+
+function App({ storage }: { storage?: StorageSnapshot }) {
   const [activeTab, setActiveTab] = useState<ActiveTab>("clipboard");
   const [modalClip, setModalClip] = useState<ClipItem | null>(null);
   const [clipToDelete, setClipToDelete] = useState<ClipItem | null>(null);
@@ -39,6 +41,7 @@ function App() {
   } = useAppearance();
 
   const { notes, handleSaveNote, handleDeleteNote } = useNotes({
+    initialNotes: storage?.notes,
     initialTitle: t.notes.initialTitle,
     initialContent: t.notes.initialContent,
   });
@@ -55,7 +58,7 @@ function App() {
     handleTogglePin,
     handleDeleteClip,
     handleConfirmClearUnpinned,
-  } = useClips({ imageFilterLabel: t.filters.image });
+  } = useClips({ imageFilterLabel: t.filters.image, initialClips: storage?.clips });
 
   useEffect(() => {
     const timer = setTimeout(() => {
